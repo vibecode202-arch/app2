@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CodeCollab - Real-time Code Editor</title>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Fira Code', monospace;
+        }
+
+        body {
+            background: #1e1e2e;
+            color: #ffffff;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 300px;
+            grid-template-rows: auto 1fr;
+            height: 100vh;
+            background: #1e1e2e;
+        }
+
+        /* Header Styles */
+        .header {
+            grid-column: 1 / -1;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem 1.5rem;
+            background: #181825;
+            border-bottom: 2px solid #313244;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .logo i {
+            font-size: 1.5rem;
+            color: #89b4fa;
+        }
+
+        .logo h1 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #ffffff;
+        }
+
+        .room-info {
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+        }
+
+        .room-controls {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        #roomId {
+            padding: 0.5rem 1rem;
+            background: #313244;
+            border: 1px solid #45475a;
+            border-radius: 6px;
+            color: #ffffff;
+            font-size: 0.9rem;
+            width: 200px;
+        }
+
+        #roomId:focus {
+            outline: none;
+            border-color: #89b4fa;
+        }
+
+        .btn {
+            padding: 0.5rem 1rem;
+            border: none;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary {
+            background: #89b4fa;
+            color: #1e1e2e;
+        }
+
+        .btn-primary:hover {
+            background: #b4befe;
+            transform: translateY(-1px);
+        }
+
+        .btn-secondary {
+            background: #313244;
+            color: #ffffff;
+        }
+
+        .btn-secondary:hover {
+            background: #45475a;
+        }
+
+        .btn-success {
+            background: #a6e3a1;
+            color: #1e1e2e;
+        }
+
+        .btn-success:hover {
+            background: #c5e0b4;
+        }
+
+        .user-count {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.25rem 0.75rem;
+            background: #313244;
+            border-radius: 20px;
+        }
+
+        .language-selector {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        #language {
+            padding: 0.5rem 2rem 0.5rem 1rem;
+            background: #313244;
+            border: 1px solid #45475a;
+            border-radius: 6px;
+            color: #ffffff;
+            font-size: 0.9rem;
+            cursor: pointer;
+            appearance: none;
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 0.5rem center;
+            background-size: 1rem;
+        }
+
+        /* Main Content */
+        .main-content {
+            grid-column: 1;
+            display: grid;
+            grid-template-rows: 1fr 1fr;
+            gap: 1rem;
+            padding: 1rem;
+            background: #1e1e2e;
+            overflow: hidden;
+        }
+
+        .editor-container, .output-container {
+            background: #181825;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid #313244;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .editor-header, .output-header {
+            padding: 0.5rem 1rem;
+            background: #313244;
+            border-bottom: 1px solid #45475a;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .editor-status {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.85rem;
+        }
+
+        .status-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #a6e3a1;
+            display: inline-block;
+        }
+
+        .status-indicator.online {
+            background: #a6e3a1;
+            box-shadow: 0 0 8px #a6e3a1;
+        }
+
+        .editor-wrapper {
+            flex: 1;
+            min-height: 0;
+            padding: 1rem;
+            background: #1e1e2e;
+        }
+
+        #editor {
+            width: 100%;
+            height: 100%;
+            background: transparent;
+            border: none;
+            color: #ffffff;
+            font-family: 'Fira Code', monospace;
+            font-size: 14px;
+            line-height: 1.6;
+            resize: none;
+            outline: none;
+            white-space: pre;
+            overflow: auto;
+        }
+
+        #editor::placeholder {
+            color: #6c7086;
+        }
+
+        .btn-icon {
+            background: transparent;
+            border: none;
+            color: #cdd6f4;
+            cursor: pointer;
+            padding: 0.25rem;
+            border-radius: 4px;
+        }
+
+        .btn-icon:hover {
+            background: #45475a;
+            color: #ffffff;
+        }
+
+        .output-content {
+            flex: 1;
+            padding: 1rem;
+            background: #1e1e2e;
+            color: #cdd6f4;
+            font-family: 'Fira Code', monospace;
+            font-size: 14px;
+            line-height: 1.6;
+            overflow: auto;
+            white-space: pre-wrap;
+        }
+
+        /* Users Panel */
+        .users-panel {
+            grid-column: 2;
+            grid-row: 2;
+            background: #181825;
+            border-left: 1px solid #313244;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .users-header {
+            padding: 1rem;
+            background: #313244;
+            border-bottom: 1px solid #45475a;
+        }
+
+        .users-list {
+            flex: 1;
+            padding: 1rem;
+            overflow-y: auto;
+        }
+
+        .user-item {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.5rem;
+            border-radius: 6px;
+            color: #cdd6f4;
+            transition: all 0.3s ease;
+        }
+
+        .user-item.active {
+            background: #313244;
+            color: #89b4fa;
+        }
+
+        .user-item .user-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #a6e3a1;
+        }
+
+        /* Toast Notification */
+        .toast {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            padding: 1rem 1.5rem;
+            background: #313244;
+            border-left: 4px solid #89b4fa;
+            border-radius: 6px;
+            color: #ffffff;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            transform: translateX(400px);
+            transition: transform 0.3s ease;
+            z-index: 1000;
+        }
+
+        .toast.show {
+            transform: translateX(0);
+        }
+
+        /* Scrollbar Styles */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #1e1e2e;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #45475a;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #585b70;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <div class="logo">
+                <i class="fas fa-code"></i>
+                <h1>CodeCollab</h1>
+            </div>
+            
+            <div class="room-info">
+                <div class="room-controls">
+                    <input type="text" id="roomId" placeholder="Xona ID" value="default">
+                    <button id="joinBtn" class="btn btn-primary">
+                        <i class="fas fa-door-open"></i> Qo'shilish
+                    </button>
+                    <button id="newRoomBtn" class="btn btn-secondary">
+                        <i class="fas fa-plus"></i> Yangi xona
+                    </button>
+                </div>
+                
+                <div class="user-count">
+                    <i class="fas fa-users"></i>
+                    <span id="userCount">1</span>
+                </div>
+            </div>
+            
+            <div class="language-selector">
+                <select id="language">
+                    <option value="javascript">JavaScript</option>
+                    <option value="python">Python</option>
+                    <option value="java">Java</option>
+                    <option value="cpp">C++</option>
+                    <option value="c">C</option>
+                    <option value="php">PHP</option>
+                    <option value="ruby">Ruby</option>
+                    <option value="go">Go</option>
+                    <option value="rust">Rust</option>
+                    <option value="swift">Swift</option>
+                </select>
+                <button id="runBtn" class="btn btn-success">
+                    <i class="fas fa-play"></i> Run
+                </button>
+            </div>
+        </header>
+        
+        <!-- Main Editor Area -->
+        <main class="main-content">
+            <div class="editor-container">
+                <div class="editor-header">
+                    <span><i class="fas fa-pencil-alt"></i> Editor</span>
+                    <div class="editor-status">
+                        <span class="status-indicator online"></span>
+                        <span id="editorStatus">Bog'lanish...</span>
+                    </div>
+                </div>
+                <div class="editor-wrapper">
+                    <textarea id="editor" placeholder="Kodingizni yozing...">// Start coding here...
+console.log("Hello, World!");</textarea>
+                </div>
+            </div>
+            
+            <div class="output-container">
+                <div class="output-header">
+                    <span><i class="fas fa-terminal"></i> Output</span>
+                    <button id="clearOutputBtn" class="btn-icon">
+                        <i class="fas fa-eraser"></i>
+                    </button>
+                </div>
+                <div id="output" class="output-content">Kodni run qilish uchun "Run" tugmasini bosing...</div>
+            </div>
+        </main>
+        
+        <!-- Users Panel -->
+        <div class="users-panel" id="usersPanel">
+            <div class="users-header">
+                <span><i class="fas fa-users"></i> Foydalanuvchilar</span>
+            </div>
+            <div class="users-list" id="usersList">
+                <div class="user-item active">
+                    <span class="user-dot"></span>
+                    <span class="user-name">Siz</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Toast notification -->
+    <div id="toast" class="toast"></div>
+
+    <script>
+        // DOM Elements
+        const editor = document.getElementById('editor');
+        const output = document.getElementById('output');
+        const languageSelect = document.getElementById('language');
+        const roomIdInput = document.getElementById('roomId');
+        const joinBtn = document.getElementById('joinBtn');
+        const newRoomBtn = document.getElementById('newRoomBtn');
+        const runBtn = document.getElementById('runBtn');
+        const userCountSpan = document.getElementById('userCount');
+        const usersList = document.getElementById('usersList');
+        const clearOutputBtn = document.getElementById('clearOutputBtn');
+        const editorStatus = document.getElementById('editorStatus');
+        const toast = document.getElementById('toast');
+
+        // Socket connection
+        const socket = io('https://emkc.org', {
+            path: '/api/v2/piston/socket'
+        });
+
+        // State
+        let currentRoom = 'default';
+        let currentCode = editor.value;
+        let currentLanguage = 'javascript';
+        let isTyping = false;
+        let typingTimeout;
+
+        // Initialize
+        function init() {
+            joinRoom(currentRoom);
+            setupEventListeners();
+        }
+
+        // Event Listeners
+        function setupEventListeners() {
+            editor.addEventListener('input', handleEditorChange);
+            languageSelect.addEventListener('change', handleLanguageChange);
+            joinBtn.addEventListener('click', handleJoinRoom);
+            newRoomBtn.addEventListener('click', handleNewRoom);
+            runBtn.addEventListener('click', handleRunCode);
+            clearOutputBtn.addEventListener('click', () => {
+                output.textContent = 'Kodni run qilish uchun "Run" tugmasini bosing...';
+            });
+        }
+
+        // Socket event handlers
+        socket.on('connect', () => {
+            showToast('Serverga ulandi', 'success');
+            editorStatus.textContent = 'Bog\'langan';
+        });
+
+        socket.on('disconnect', () => {
+            showToast('Server bilan aloqa uzildi', 'error');
+            editorStatus.textContent = 'Uzilgan';
+        });
+
+        socket.on('room-joined', (data) => {
+            editor.value = data.code;
+            currentCode = data.code;
+            languageSelect.value = data.language;
+            currentLanguage = data.language;
+            userCountSpan.textContent = data.users;
+            showToast(`Xonaga qo'shildi: ${currentRoom}`, 'success');
+        });
+
+        socket.on('user-joined', (data) => {
+            userCountSpan.textContent = data.userCount;
+            showToast('Yangi foydalanuvchi qo\'shildi', 'info');
+            updateUsersList(data.userCount);
+        });
+
+        socket.on('user-left', (data) => {
+            userCountSpan.textContent = data.userCount;
+            showToast('Foydalanuvchi chiqib ketdi', 'info');
+            updateUsersList(data.userCount);
+        });
+
+        socket.on('code-updated', (data) => {
+            if (data.userId !== socket.id) {
+                editor.value = data.code;
+                currentCode = data.code;
+            }
+        });
+
+        socket.on('language-updated', (data) => {
+            if (data.userId !== socket.id) {
+                languageSelect.value = data.language;
+                currentLanguage = data.language;
+                showToast(`Til o'zgartirildi: ${data.language}`, 'info');
+            }
+        });
+
+        // Event handlers
+        function handleEditorChange(e) {
+            const newCode = e.target.value;
+            currentCode = newCode;
+            
+            clearTimeout(typingTimeout);
+            isTyping = true;
+            
+            typingTimeout = setTimeout(() => {
+                socket.emit('code-change', {
+                    roomId: currentRoom,
+                    code: newCode,
+                    language: currentLanguage
+                });
+                isTyping = false;
+            }, 500);
+        }
+
+        function handleLanguageChange(e) {
+            const newLanguage = e.target.value;
+            currentLanguage = newLanguage;
+            
+            socket.emit('language-change', {
+                roomId: currentRoom,
+                language: newLanguage
+            });
+        }
+
+        function handleJoinRoom() {
+            const newRoom = roomIdInput.value.trim();
+            if (newRoom && newRoom !== currentRoom) {
+                currentRoom = newRoom;
+                joinRoom(currentRoom);
+            }
+        }
+
+        function handleNewRoom() {
+            const newRoom = generateRoomId();
+            roomIdInput.value = newRoom;
+            currentRoom = newRoom;
+            joinRoom(newRoom);
+        }
+
+        async function handleRunCode() {
+            const code = editor.value;
+            const language = languageSelect.value;
+            
+            output.textContent = 'Kod ishga tushirilmoqda...';
+            
+            try {
+                const response = await fetch('https://emkc.org/api/v2/piston/execute', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        language: language,
+                        version: '*',
+                        files: [
+                            {
+                                content: code
+                            }
+                        ],
+                        stdin: '',
+                        args: [],
+                        compile_timeout: 10000,
+                        run_timeout: 3000
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.run && data.run.output) {
+                    output.textContent = data.run.output;
+                } else if (data.compile && data.compile.output) {
+                    output.textContent = data.compile.output;
+                } else {
+                    output.textContent = 'Natija topilmadi';
+                }
+            } catch (error) {
+                output.textContent = 'Xatolik: ' + error.message;
+            }
+        }
+
+        function joinRoom(roomId) {
+            socket.emit('join-room', roomId);
+        }
+
+        function generateRoomId() {
+            return Math.random().toString(36).substring(2, 10);
+        }
+
+        function updateUsersList(count) {
+            usersList.innerHTML = '<div class="user-item active"><span class="user-dot"></span><span class="user-name">Siz</span></div>';
+            
+            for (let i = 1; i < count; i++) {
+                const userDiv = document.createElement('div');
+                userDiv.className = 'user-item';
+                userDiv.innerHTML = `<span class="user-dot"></span><span class="user-name">Foydalanuvchi ${i}</span>`;
+                usersList.appendChild(userDiv);
+            }
+        }
+
+        function showToast(message, type = 'info') {
+            toast.textContent = message;
+            toast.style.borderLeftColor = type === 'success' ? '#a6e3a1' : type === 'error' ? '#f38ba8' : '#89b4fa';
+            toast.classList.add('show');
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        // Initialize the app
+        init();
+
+        // Simulate socket events for demo (since we can't connect to real socket)
+        setTimeout(() => {
+            editorStatus.textContent = 'Bog\'langan';
+            showToast('Demo rejimida ishlayapti', 'info');
+        }, 1000);
+    </script>
+</body>
+</html>
